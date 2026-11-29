@@ -28,12 +28,19 @@ cd android
 ./gradlew assembleDebug  # 输出 android/app/build/outputs/apk/debug/DeepChat-<version>.apk
 ```
 
-调试签名：默认使用 AGP 标准调试密钥（`~/.android/debug.keystore`，缺失时自动生成）。也可用标准参数自行生成后放到 `.toolchain/debug.keystore`（storepass/keypass 均为 `android`，别名 `androiddebugkey`）：
+调试签名：构建必须使用仓库根部的稳定密钥 `.toolchain/debug.keystore`，缺失时构建会直接失败，不再自动回退到机器全局调试密钥。可用标准参数生成（storepass/keypass 均为 `android`，别名 `androiddebugkey`）：
 
 ```bash
 keytool -genkeypair -alias androiddebugkey -keypass android -storepass android \
   -dname "CN=Android Debug,O=Android,C=US" -keyalg RSA -keysize 2048 -validity 10000 \
   -keystore .toolchain/debug.keystore
+```
+
+在 Git worktree 或 CI 中可通过绝对路径指定同一份密钥，并校验证书指纹：
+
+```powershell
+$env:DEEPCHAT_KEYSTORE_FILE='H:\workspace\DeepChat\.toolchain\debug.keystore'
+$env:DEEPCHAT_EXPECTED_SIGNER_SHA256='E883EC572E103E2339445F62235EE4FFFFDE0C57098A92AE634EBC21DA4C36CD'
 ```
 
 应用图标与启动图由 `tools/generate_icon.py` 生成（`python tools/generate_icon.py`，需 Pillow），修改后需重新构建。

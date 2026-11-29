@@ -2,6 +2,26 @@ apply plugin: 'com.android.application'
 
 def appVersion = new groovy.json.JsonSlurper().parse(rootProject.file('../package.json')).version
 
+def configuredDebugKeystore = providers.environmentVariable('DEEPCHAT_KEYSTORE_FILE').orNull
+def debugKeystore = configuredDebugKeystore ? rootProject.file(configuredDebugKeystore) : rootProject.file('../.toolchain/debug.keystore')
+if (!debugKeystore.isFile()) {
+    throw new GradleException("缺少稳定签名密钥：${debugKeystore}。请设置 DEEPCHAT_KEYSTORE_FILE，或按 README 生成 .toolchain/debug.keystore。")
+}
+def expectedDebugSigner = providers.environmentVariable('DEEPCHAT_EXPECTED_SIGNER_SHA256').orNull
+if (expectedDebugSigner) {
+    def store = java.security.KeyStore.getInstance(debugKeystore, 'android'.toCharArray())
+    store.load(new java.io.FileInputStream(debugKeystore), 'android'.toCharArray())
+    def certificate = store.getCertificate('androiddebugkey')
+    if (certificate == null) {
+        throw new GradleException("签名密钥缺少 androiddebugkey：${debugKeystore}")
+    }
+    def actualSigner = java.security.MessageDigest.getInstance('SHA-256').digest(certificate.encoded)
+            .collect { String.format('%02X', it) }.join('')
+    if (!actualSigner.equalsIgnoreCase(expectedDebugSigner)) {
+        throw new GradleException("签名证书不匹配：期望 ${expectedDebugSigner}，实际 ${actualSigner}")
+    }
+}
+
 def accountRuntime = rootProject.file(providers.gradleProperty('deepSeekRuntimeDir')
         .getOrElse('../.toolchain/harness-probe/deploy'))
 def accountNative = rootProject.file(providers.gradleProperty('deepSeekRuntimeJniDir')
@@ -58,12 +78,10 @@ android {
     }
     signingConfigs {
         debug {
-            // 优先使用工作区内生成的调试密钥（keytool 标准参数，见 README）；
-            // 缺失时回退到 AGP 默认调试密钥（~/.android/debug.keystore，首次构建自动生成）。
-            def keystore = rootProject.file('../.toolchain/debug.keystore')
-            if (keystore.exists()) {
-                storeFile keystore
-            }
+            storeFile debugKeystore
+            storePassword 'android'
+            keyAlias 'androiddebugkey'
+            keyPassword 'android'
         }
     }
     def isolatedTest = providers.gradleProperty('deepChatIsolatedTest').isPresent()
